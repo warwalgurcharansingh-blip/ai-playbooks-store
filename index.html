@@ -400,7 +400,7 @@
     </footer>
 
     <!-- ===================================================================== -->
-    <!-- FIREBASE ADMIN AUTH MODAL (No Hardcoded Default Password)             -->
+    <!-- FIREBASE ADMIN AUTH MODAL (One-Time Setup; Config Hidden After Save)  -->
     <!-- ===================================================================== -->
     <div id="seller-auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-xs p-4 overflow-y-auto" onclick="closeAuthModalOnBackdrop(event)">
         <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 my-auto space-y-4">
@@ -414,7 +414,8 @@
 
             <div id="auth-error-box" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-bold text-rose-700"></div>
 
-            <form onsubmit="handleFirebaseSignIn(event)" class="space-y-3">
+            <!-- View A: Clean Admin Login Only (Shown whenever Firebase config is already saved) -->
+            <form id="fb-login-section" onsubmit="handleFirebaseSignIn(event)" class="space-y-3">
                 <div>
                     <label for="fb-admin-email" class="block text-xs font-bold text-slate-700 mb-1">Admin Email</label>
                     <input id="fb-admin-email" type="email" required autocomplete="username" placeholder="your-admin@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600">
@@ -428,16 +429,18 @@
                 </button>
             </form>
 
-            <!-- Firebase Web Config Setup (Stored on Device for Cloud Sync) -->
-            <div class="pt-3 border-t border-slate-100 space-y-2.5">
+            <!-- View B: One-Time Firebase Setup (Rendered ONLY when no config exists on this device) -->
+            <div id="fb-onetime-setup-section" class="hidden space-y-2.5">
+                <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-2.5 text-[11px] text-indigo-900 font-semibold">
+                    One-Time Device Setup: Paste your Firebase Web Config below. Once saved, it will permanently hide from the login screen.
+                </div>
                 <div class="flex items-center justify-between">
-                    <label for="fb-config-input" class="text-[11px] font-bold text-slate-800">Firebase Project Web Config (JSON)</label>
-                    <span id="fb-config-toast" class="hidden text-[11px] font-bold text-emerald-700">✓ Config Saved!</span>
+                    <label for="fb-config-input" class="text-[11px] font-bold text-slate-800">Firebase Project Web Config</label>
+                    <span id="fb-config-toast" class="hidden text-[11px] font-bold text-emerald-700">✓ Saved!</span>
                 </div>
                 <textarea id="fb-config-input" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' class="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-mono text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-600"></textarea>
-                <p class="text-[11px] text-slate-500">Paste once per device/browser so UPI settings &amp; orders sync via Firestore.</p>
-                <button type="button" onclick="saveFirebaseConfig()" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
-                    Save Firebase Config
+                <button type="button" onclick="saveFirebaseConfig()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
+                    Save &amp; Lock Firebase Config
                 </button>
             </div>
         </div>
@@ -628,11 +631,11 @@
                         Save Live UPI Settings
                     </button>
 
-                    <!-- Re-open Firebase Config / Auth Box -->
+                    <!-- Reset One-Time Device Config (Available ONLY inside authenticated Seller Drawer) -->
                     <div class="pt-3 border-t border-indigo-200/70 flex items-center justify-between gap-2">
                         <span id="signed-in-admin-label" class="text-[11px] font-semibold text-slate-600 truncate">Admin Session Active</span>
-                        <button type="button" onclick="openAuthModalFromDrawer()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer shrink-0">
-                            Firebase Config / Account
+                        <button type="button" onclick="resetDeviceFirebaseConfig()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-300 text-rose-700 text-[11px] font-bold cursor-pointer shrink-0">
+                            Reset Device Config
                         </button>
                     </div>
                 </div>
@@ -1095,32 +1098,53 @@
             }
         }
 
+        function syncAuthModalView() {
+            const hasCfg = Boolean(getSavedFirebaseConfig());
+            const loginSec = document.getElementById('fb-login-section');
+            const setupSec = document.getElementById('fb-onetime-setup-section');
+            const ta = document.getElementById('fb-config-input');
+            if (ta) ta.value = '';
+            if (hasCfg) {
+                loginSec.classList.remove('hidden');
+                setupSec.classList.add('hidden');
+            } else {
+                loginSec.classList.add('hidden');
+                setupSec.classList.remove('hidden');
+            }
+        }
+
         function openAuthModal(showDrawerAfter = false) {
             wantsDrawerAfterAuth = !!showDrawerAfter;
-            const cfg = getSavedFirebaseConfig();
-            const ta = document.getElementById('fb-config-input');
-            if (cfg && ta && !ta.value.trim()) {
-                ta.value = JSON.stringify(cfg, null, 2);
-            }
+            syncAuthModalView();
             document.getElementById('auth-error-box').classList.add('hidden');
             const modal = document.getElementById('seller-auth-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            setTimeout(() => document.getElementById('fb-admin-email').focus(), 60);
+            const focusEl = getSavedFirebaseConfig()
+                ? document.getElementById('fb-admin-email')
+                : document.getElementById('fb-config-input');
+            if (focusEl) setTimeout(() => focusEl.focus(), 60);
         }
 
         function closeAuthModal() {
             const modal = document.getElementById('seller-auth-modal');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
+            const ta = document.getElementById('fb-config-input');
+            if (ta) ta.value = '';
         }
 
         function closeAuthModalOnBackdrop(e) {
             if (e.target.id === 'seller-auth-modal') closeAuthModal();
         }
 
-        function openAuthModalFromDrawer() {
+        async function resetDeviceFirebaseConfig() {
+            if (!window.FirebaseBridge || !window.FirebaseBridge.isSignedIn()) return;
+            memoryFallback[STORAGE_KEYS.FB_CONFIG] = null;
+            try { window.localStorage.removeItem(STORAGE_KEYS.FB_CONFIG); } catch (e) {}
             closeSellerDrawer();
+            try { await window.FirebaseBridge.signOutUser(); } catch (e) {}
+            setSellerModeVisible(false);
             openAuthModal(true);
         }
 
@@ -1176,14 +1200,14 @@
                 if (!parsed || !parsed.apiKey || !parsed.projectId) {
                     throw new Error('Invalid config');
                 }
-                safeSetItem(STORAGE_KEYS.FB_CONFIG, JSON.stringify(parsed, null, 2));
-                document.getElementById('fb-config-input').value = JSON.stringify(parsed, null, 2);
-                const toast = document.getElementById('fb-config-toast');
-                toast.classList.remove('hidden');
-                setTimeout(() => toast.classList.add('hidden'), 2500);
+                safeSetItem(STORAGE_KEYS.FB_CONFIG, JSON.stringify(parsed));
+                document.getElementById('fb-config-input').value = '';
                 if (window.FirebaseBridge) {
                     await window.FirebaseBridge.initFromConfig(parsed);
                 }
+                syncAuthModalView();
+                const emailInput = document.getElementById('fb-admin-email');
+                if (emailInput) setTimeout(() => emailInput.focus(), 50);
             } catch (e) {
                 errBox.textContent = 'Invalid Firebase config. Paste the { apiKey, authDomain, projectId, ... } object from Firebase Project Settings.';
                 errBox.classList.remove('hidden');
