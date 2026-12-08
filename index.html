@@ -1150,16 +1150,34 @@
             setSellerModeVisible(false);
         }
 
+        function parseFlexibleConfig(rawText) {
+            const trimmed = String(rawText || '').trim();
+            if (!trimmed) throw new Error('Empty config');
+            try {
+                return JSON.parse(trimmed);
+            } catch (_) {
+                const match = trimmed.match(/\{[\s\S]*\}/);
+                if (!match) throw new Error('No object found');
+                const normalized = match[0]
+                    .replace(/\/\/[^\n]*/g, '')
+                    .replace(/([a-zA-Z0-9_]+)\s*:/g, '"$1":')
+                    .replace(/'/g, '"')
+                    .replace(/,\s*([}\]])/g, '$1');
+                return JSON.parse(normalized);
+            }
+        }
+
         async function saveFirebaseConfig() {
             const raw = document.getElementById('fb-config-input').value.trim();
             const errBox = document.getElementById('auth-error-box');
             errBox.classList.add('hidden');
             try {
-                const parsed = JSON.parse(raw);
+                const parsed = parseFlexibleConfig(raw);
                 if (!parsed || !parsed.apiKey || !parsed.projectId) {
                     throw new Error('Invalid config');
                 }
                 safeSetItem(STORAGE_KEYS.FB_CONFIG, JSON.stringify(parsed, null, 2));
+                document.getElementById('fb-config-input').value = JSON.stringify(parsed, null, 2);
                 const toast = document.getElementById('fb-config-toast');
                 toast.classList.remove('hidden');
                 setTimeout(() => toast.classList.add('hidden'), 2500);
@@ -1167,7 +1185,7 @@
                     await window.FirebaseBridge.initFromConfig(parsed);
                 }
             } catch (e) {
-                errBox.textContent = 'Invalid Firebase JSON config. Paste the object from Firebase Project Settings.';
+                errBox.textContent = 'Invalid Firebase config. Paste the { apiKey, authDomain, projectId, ... } object from Firebase Project Settings.';
                 errBox.classList.remove('hidden');
             }
         }
@@ -1206,7 +1224,8 @@
                     openSellerDrawer();
                 }
             } catch (err) {
-                errBox.textContent = 'Authentication failed. Verify your Firebase Email/Password account.';
+                const code = (err && err.code) ? ` (${err.code})` : '';
+                errBox.textContent = `Authentication failed${code}. Check your Firebase Email/Password account, password, and Authorized Domains.`;
                 errBox.classList.remove('hidden');
             } finally {
                 btn.disabled = false;
