@@ -1957,16 +1957,29 @@
             }
         }
 
+        let lastCloudStatus = 'init';
+
         async function pullPublicConfig() {
-            if (!fbDb) return null;
-            const snap = await getDoc(doc(fbDb, 'storeConfig', 'public'));
-            if (snap.exists()) {
-                const d = snap.data();
-                if (d && d.upiId) {
-                    const qrUrl = typeof d.fixedQrDataUrl === 'string' ? d.fixedQrDataUrl : '';
-                    setLocalUpiConfig(String(d.upiId).trim(), String(d.payeeName || DEFAULT_PAYEE_NAME).trim(), qrUrl);
-                    return d;
+            if (!fbDb) {
+                lastCloudStatus = 'no-db';
+                return null;
+            }
+            try {
+                const snap = await getDoc(doc(fbDb, 'storeConfig', 'public'));
+                if (snap.exists()) {
+                    const d = snap.data();
+                    if (d && d.upiId) {
+                        const qrUrl = typeof d.fixedQrDataUrl === 'string' ? d.fixedQrDataUrl : '';
+                        setLocalUpiConfig(String(d.upiId).trim(), String(d.payeeName || DEFAULT_PAYEE_NAME).trim(), qrUrl);
+                        lastCloudStatus = 'ok';
+                        return d;
+                    }
+                    lastCloudStatus = 'missing-upiId';
+                } else {
+                    lastCloudStatus = 'doc-not-found';
                 }
+            } catch (e) {
+                lastCloudStatus = (e && e.code) ? `err:${e.code}` : 'err:pull';
             }
             return null;
         }
@@ -2035,6 +2048,7 @@
             updateOrderStatus,
             pullAllOrders,
             waitUntilReady,
+            getLastCloudStatus: () => lastCloudStatus,
             isReady: () => Boolean(fbApp && fbAuth && fbDb),
             isSignedIn: () => Boolean(activeAdminUser),
             getAdminEmail: () => (activeAdminUser ? (activeAdminUser.email || '') : '')
