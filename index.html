@@ -1264,6 +1264,25 @@
             renderOrdersLedger();
         }
 
+        // Optional public Firebase Web Config for customer devices (safe to use with Firestore Security Rules)
+        const PUBLIC_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyDbDqbBlmmomUbyD5dyxKbMCGdf6-RLbWA",
+            authDomain: "ai-playbook-9150c.firebaseapp.com",
+            projectId: "ai-playbook-9150c",
+            storageBucket: "ai-playbook-9150c.firebasestorage.app",
+            messagingSenderId: "344363999663",
+            appId: "1:344363999663:web:120af64b97e71fb53c8f5a"
+        };
+
+        function getEffectiveFirebaseConfig() {
+            const localCfg = getSavedFirebaseConfig();
+            if (localCfg) return localCfg;
+            if (PUBLIC_FIREBASE_CONFIG && PUBLIC_FIREBASE_CONFIG.apiKey && PUBLIC_FIREBASE_CONFIG.projectId) {
+                return PUBLIC_FIREBASE_CONFIG;
+            }
+            return null;
+        }
+
         function getSavedFirebaseConfig() {
             try {
                 const raw = safeGetItem(STORAGE_KEYS.FB_CONFIG);
@@ -2054,9 +2073,9 @@
             getAdminEmail: () => (activeAdminUser ? (activeAdminUser.email || '') : '')
         };
 
-        const savedCfg = getSavedFirebaseConfig();
-        if (savedCfg) {
-            await initFromConfig(savedCfg);
+        const effectiveCfg = getEffectiveFirebaseConfig();
+        if (effectiveCfg) {
+            await initFromConfig(effectiveCfg);
         }
         if (resolveBridgeReady) {
             resolveBridgeReady(Boolean(fbApp && fbAuth && fbDb));
