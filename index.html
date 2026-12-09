@@ -533,7 +533,14 @@
                         <div id="fixed-qr-box" class="hidden p-2.5 bg-white rounded-2xl border border-slate-200 shadow-xs">
                             <img id="checkout-fixed-qr-img" src="" alt="Payment QR Code" class="w-44 h-44 object-contain rounded-lg">
                         </div>
-                        <span id="qr-instruction-caption" class="text-[11px] font-semibold text-slate-500 mt-2 text-center">Scan with any UPI App (Amount ₹<span id="qr-amount-caption">199</span> is pre-locked)</span>
+                        <div class="flex items-center justify-center gap-2 mt-2">
+                            <button type="button" onclick="downloadCheckoutQr()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-[11px] shadow-2xs transition cursor-pointer flex items-center gap-1.5">
+                                <span>⬇</span>
+                                <span>Download QR</span>
+                            </button>
+                            <span id="download-qr-toast" class="hidden text-[11px] font-bold text-emerald-700">✓ QR Saved!</span>
+                        </div>
+                        <span id="qr-instruction-caption" class="text-[11px] font-semibold text-slate-500 mt-1.5 text-center">Scan with any UPI App (Amount ₹<span id="qr-amount-caption">199</span> is pre-locked)</span>
                     </div>
 
                     <!-- 1-Click Mobile UPI App Launchers -->
@@ -1160,6 +1167,64 @@
                 toast.classList.remove('hidden');
                 setTimeout(() => toast.classList.add('hidden'), 2000);
             }
+        }
+
+        function triggerPngDownload(dataUrl, filename) {
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            const toast = document.getElementById('download-qr-toast');
+            if (toast) {
+                toast.classList.remove('hidden');
+                setTimeout(() => toast.classList.add('hidden'), 2200);
+            }
+        }
+
+        function downloadCheckoutQr() {
+            const cfg = getSellerUpiConfig();
+            const amount = currentProduct ? currentProduct.price : '';
+            const fileLabel = amount ? `CreatorAIVault-UPI-Rs${amount}.png` : 'CreatorAIVault-UPI-QR.png';
+
+            if (cfg.fixedQrDataUrl) {
+                const img = new Image();
+                img.onload = () => {
+                    const pad = 24;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = (img.naturalWidth || 360) + pad * 2;
+                    canvas.height = (img.naturalHeight || 360) + pad * 2;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, pad, pad);
+                    triggerPngDownload(canvas.toDataURL('image/png'), fileLabel);
+                };
+                img.onerror = () => triggerPngDownload(cfg.fixedQrDataUrl, fileLabel);
+                img.src = cfg.fixedQrDataUrl;
+                return;
+            }
+
+            const svgEl = document.querySelector('#dynamic-qr-box svg');
+            if (!svgEl) return;
+            const svgData = new XMLSerializer().serializeToString(svgEl);
+            const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+            const img = new Image();
+            img.onload = () => {
+                const size = 400;
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, size, size);
+                ctx.drawImage(img, 20, 20, size - 40, size - 40);
+                URL.revokeObjectURL(url);
+                triggerPngDownload(canvas.toDataURL('image/png'), fileLabel);
+            };
+            img.src = url;
         }
 
         function getPrivateVaultLinks() {
