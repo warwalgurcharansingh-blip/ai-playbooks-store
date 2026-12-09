@@ -1482,6 +1482,9 @@
             currentProduct = prod;
             currentOrderId = generateOrderId();
 
+            if (window.FirebaseBridge && typeof window.FirebaseBridge.waitUntilReady === 'function') {
+                try { await window.FirebaseBridge.waitUntilReady(1800); } catch (e) {}
+            }
             if (window.FirebaseBridge && window.FirebaseBridge.isReady()) {
                 try { await window.FirebaseBridge.pullPublicConfig(); } catch (e) {}
             }
@@ -1658,13 +1661,32 @@
             const fixedQrDataUrl = currentCfg.fixedQrDataUrl || '';
             setLocalUpiConfig(upiId, payeeName, fixedQrDataUrl);
 
+            const toast = document.getElementById('upi-saved-toast');
+            let syncedToCloud = false;
+            let cloudErrMsg = '';
+
             if (window.FirebaseBridge && window.FirebaseBridge.isReady() && window.FirebaseBridge.isSignedIn()) {
-                try { await window.FirebaseBridge.pushPublicConfig(upiId, payeeName, fixedQrDataUrl); } catch (e) {}
+                try {
+                    await window.FirebaseBridge.pushPublicConfig(upiId, payeeName, fixedQrDataUrl);
+                    syncedToCloud = true;
+                } catch (e) {
+                    cloudErrMsg = (e && e.message) ? e.message : 'Cloud sync failed';
+                }
+            } else {
+                cloudErrMsg = 'Not signed in to Firebase';
             }
 
-            const toast = document.getElementById('upi-saved-toast');
-            toast.classList.remove('hidden');
-            setTimeout(() => toast.classList.add('hidden'), 2500);
+            if (toast) {
+                if (syncedToCloud) {
+                    toast.textContent = '✓ Saved to Cloud!';
+                    toast.className = 'text-[11px] font-bold text-emerald-700';
+                } else {
+                    toast.textContent = `Local only (${cloudErrMsg})`;
+                    toast.className = 'text-[11px] font-bold text-rose-600';
+                }
+                toast.classList.remove('hidden');
+                setTimeout(() => toast.classList.add('hidden'), 3500);
+            }
         }
 
         async function syncCloudDataNow() {
@@ -1941,8 +1963,7 @@
             if (snap.exists()) {
                 const d = snap.data();
                 if (d && d.upiId) {
-                    const prev = getSellerUpiConfig();
-                    const qrUrl = typeof d.fixedQrDataUrl === 'string' ? d.fixedQrDataUrl : (prev.fixedQrDataUrl || '');
+                    const qrUrl = typeof d.fixedQrDataUrl === 'string' ? d.fixedQrDataUrl : '';
                     setLocalUpiConfig(String(d.upiId).trim(), String(d.payeeName || DEFAULT_PAYEE_NAME).trim(), qrUrl);
                     return d;
                 }
@@ -1990,6 +2011,20 @@
             return list;
         }
 
+        let resolveBridgeReady = null;
+        const bridgeReadyPromise = new Promise((resolve) => {
+            resolveBridgeReady = resolve;
+        });
+
+        async function waitUntilReady(timeoutMs = 2000) {
+            if (fbApp && fbAuth && fbDb) return true;
+            await Promise.race([
+                bridgeReadyPromise,
+                new Promise((resolve) => setTimeout(resolve, timeoutMs))
+            ]);
+            return Boolean(fbApp && fbAuth && fbDb);
+        }
+
         window.FirebaseBridge = {
             initFromConfig,
             signInUser,
@@ -1999,6 +2034,7 @@
             saveOrderToCloud,
             updateOrderStatus,
             pullAllOrders,
+            waitUntilReady,
             isReady: () => Boolean(fbApp && fbAuth && fbDb),
             isSignedIn: () => Boolean(activeAdminUser),
             getAdminEmail: () => (activeAdminUser ? (activeAdminUser.email || '') : '')
@@ -2007,6 +2043,9 @@
         const savedCfg = getSavedFirebaseConfig();
         if (savedCfg) {
             await initFromConfig(savedCfg);
+        }
+        if (resolveBridgeReady) {
+            resolveBridgeReady(Boolean(fbApp && fbAuth && fbDb));
         }
         if (hasAdminUrlParam() && !window.FirebaseBridge.isSignedIn()) {
             openAuthModal(true);
